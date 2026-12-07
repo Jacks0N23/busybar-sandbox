@@ -9,7 +9,7 @@
 import { APP, Screen, type Element } from "./bar.ts";
 import { Director, FOREST, FOREST_GROW, landscape, SCENES } from "./attract.ts";
 import { Hourglass } from "./hourglass.ts";
-import { COLORS, Painter } from "./render.ts";
+import { Painter } from "./render.ts";
 import { EMPTY, FIRE, LAVA, OIL, SAND, SEED, STONE, WATER, World } from "./sim.ts";
 
 /** One step of the world, in ms: the frame rate the bar aims for. */
@@ -41,6 +41,28 @@ const DIM = "#FFFFFF99";
 const SAND_TEXT = "#E9C46AFF";
 /** A text element with nothing to say: every state keeps the same ids, so switching is one request. */
 const BLANK = " ";
+
+/** The material's name in a light tone of its own color, readable over the world. */
+const LABEL: Record<number, string> = {
+  [SAND]: "#F6DC94FF",
+  [WATER]: "#8CC0FFFF",
+  [SEED]: "#B6F08AFF",
+  [FIRE]: "#FFD25AFF",
+  [LAVA]: "#FF9A4AFF",
+  [OIL]: "#D9A36BFF",
+  [STONE]: "#C9CED6FF",
+};
+
+/** A black outline behind a label: the same text four times, one pixel off each way, so it reads over sand or water. */
+function outline(text: string, x: number, y: number, align: string): Element[] {
+  const out: Element[] = [];
+  for (let k = 0; k < 4; k++) {
+    const dx = k === 0 ? -1 : k === 1 ? 1 : 0;
+    const dy = k === 2 ? -1 : k === 3 ? 1 : 0;
+    out.push({ id: `f_o${k}`, type: "text", text, font: "small", color: "#000000FF", x: x + dx, y: y + dy, align, z_index: 1 });
+  }
+  return out;
+}
 
 function report(err: unknown): void {
   console.error(`${APP}: ${String((err as Error)?.message ?? err)}`);
@@ -179,22 +201,16 @@ class App {
   }
 
   private sandFront(now: number): Element[] {
-    const showLabel = now < this.labelUntil;
     const tool = TOOLS[this.toolIndex];
-    const color = tool.tool === EMPTY || tool.tool === DRAIN ? WHITE : `${COLORS[tool.tool][0]}FF`;
+    const text = now < this.labelUntil ? tool.name : BLANK;
+    // At the top, where the world is usually empty, on the side away from the emitter.
+    const right = this.x < 36;
+    const x = right ? 70 : 2;
+    const align = right ? "top_right" : "top_left";
     return [
       { id: "f_sim", type: "xpmbitmap", data: (this.frontPic = this.painter.paint(this.frame, this.x, this.cursorTone())), x: 0, y: 0, align: "top_left", z_index: 0 },
-      {
-        id: "f_text",
-        type: "text",
-        text: showLabel ? tool.name : BLANK,
-        font: "small",
-        color,
-        x: this.x < 36 ? 70 : 2,
-        y: 8,
-        align: this.x < 36 ? "mid_right" : "mid_left",
-        z_index: 2,
-      },
+      ...outline(text, x, 1, align),
+      { id: "f_text", type: "text", text, font: "small", color: LABEL[tool.tool] ?? WHITE, x, y: 1, align, z_index: 2 },
       { id: "f_hint", type: "text", text: BLANK, font: "small", color: DIM, x: 46, y: 12, align: "center", z_index: 2 },
     ];
   }
@@ -227,6 +243,7 @@ class App {
     const centered = hint === BLANK;
     return [
       { id: "f_sim", type: "xpmbitmap", data: (this.frontPic = this.glassPainter!.paint(this.frame)), x: 3, y: 0, align: "top_left", z_index: 0 },
+      ...outline(BLANK, 2, 1, "top_left"),
       { id: "f_text", type: "text", text: main, font: centered ? "large" : "bold", color, x: 44, y: centered ? 8 : 5, align: "center", z_index: 2 },
       { id: "f_hint", type: "text", text: hint, font: "small", color: DIM, x: 44, y: 12, align: "center", z_index: 2 },
     ];
@@ -354,6 +371,7 @@ class App {
 
   /** Releases the step timer and the input handler: with nothing left, the app ends and the bar takes the screen. */
   private stop(): void {
+    console.log(`${APP}: back, quitting`);
     this.stopped = true;
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.screen.close();
