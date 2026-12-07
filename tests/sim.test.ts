@@ -218,3 +218,17 @@ test("the painter redraws the same picture as a fresh render", () => {
   // Frame 101 is odd: animated rows are not redrawn, so compare on an even frame.
   assert.equal(p.paint(102, 5, SAND), xpm(w, 102, 5, SAND));
 });
+
+test("between scenes the old world is gone, plants in the air included", () => {
+  const w = new World(72, 16, 4);
+  for (let x = 0; x < 72; x += 3) w.set(x, 5, PLANT);
+  const d = new Director(1);
+  let steps = 0;
+  while (d.draining && steps < 400) {
+    d.step(w);
+    w.step();
+    steps++;
+  }
+  assert.equal(countOf(w, PLANT), 0);
+  assert.ok(steps <= 152, `drained in ${steps} steps`);
+});

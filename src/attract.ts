@@ -111,8 +111,10 @@ export class Director {
       // Drain until the world is empty, then begin.
       this.tool = EMPTY;
       world.drain();
-      if (this.t > 30) world.fade(8);
-      if ((this.t % 8 === 0 && world.count() === 0) || this.t > 220) {
+      // What the drain cannot reach, plants and ledges left in the air, fades away; the last of it is cleared.
+      if (this.t > 30) world.fade(40);
+      if (this.t === 150) world.clear();
+      if ((this.t % 8 === 0 && world.count() === 0) || this.t >= 150) {
         this.move = 0;
         this.t = 0;
       } else this.t++;
