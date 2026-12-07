@@ -1,0 +1,365 @@
+/**
+ * Sandbox: falling sand on your desk.
+ *
+ * Front display: the world, 72×16 cells, one pixel each. The wheel moves the emitter along the top, holding Start pours,
+ * OK picks the next material. Left alone, it paints landscapes by itself. A long OK turns it into an hourglass that runs
+ * for the minutes you set. Back display: what is poured, how many grains there are, the hourglass's time left, and a
+ * small gray picture of the world.
+ */
+import { APP, Screen, type Element } from "./bar.ts";
+import { Director, FOREST, FOREST_GROW, landscape, SCENES } from "./attract.ts";
+import { Hourglass } from "./hourglass.ts";
+import { COLORS, Painter } from "./render.ts";
+import { EMPTY, FIRE, LAVA, OIL, SAND, SEED, STONE, WATER, World } from "./sim.ts";
+
+/** One step of the world, in ms: the frame rate the bar aims for. */
+const TICK_MS = 60;
+/** With no input for this long, the bar starts painting by itself. */
+const IDLE_MS = 20_000;
+/** The material's name stays on screen this long after OK. */
+const LABEL_MS = 1500;
+/** The back display is redrawn this often; its picture of the world at most every second time. */
+const BACK_MS = 1000;
+const MINUTES_KEY = "minutes";
+
+/** What OK steps through: a material, the eraser, and the drain that lets everything fall out. */
+const DRAIN = 254;
+const TOOLS: readonly { readonly name: string; readonly tool: number }[] = [
+  { name: "Sand", tool: SAND },
+  { name: "Water", tool: WATER },
+  { name: "Seeds", tool: SEED },
+  { name: "Fire", tool: FIRE },
+  { name: "Lava", tool: LAVA },
+  { name: "Oil", tool: OIL },
+  { name: "Stone", tool: STONE },
+  { name: "Eraser", tool: EMPTY },
+  { name: "Drain", tool: DRAIN },
+];
+
+const WHITE = "#FFFFFFFF";
+const DIM = "#FFFFFF99";
+const SAND_TEXT = "#E9C46AFF";
+/** A text element with nothing to say: every state keeps the same ids, so switching is one request. */
+const BLANK = " ";
+
+function report(err: unknown): void {
+  console.error(`${APP}: ${String((err as Error)?.message ?? err)}`);
+}
+
+function two(n: number): string {
+  return n < 10 ? `0${n}` : String(n);
+}
+
+/** "4:05", or "1:02:03" from an hour up. */
+function clock(ms: number): string {
+  const s = Math.ceil(ms / 1000);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+}
+
+function readMinutes(): number {
+  const n = Number(localStorage.getItem(MINUTES_KEY));
+  return n >= 1 && n <= 90 ? Math.floor(n) : 5;
+}
+
+/** The next hourglass length up or down the wheel: by the minute to 10, then by 5. */
+function nextMinutes(m: number, delta: number): number {
+  const step = delta > 0 ? (m >= 10 ? 5 : 1) : m > 10 ? 5 : 1;
+  return Math.max(1, Math.min(90, m + delta * step));
+}
+
+class App {
+  private readonly screen = new Screen(report);
+  private readonly world = new World(72, 16, (Date.now() & 0xffff) + 1);
+  private director: Director | null = new Director(FOREST, FOREST_GROW);
+  private readonly painter = new Painter(this.world);
+  private glass: Hourglass | null = null;
+  private glassPainter: Painter | null = null;
+  private minutes = readMinutes();
+
+  private mode: "sandbox" | "hourglass" = "sandbox";
+  private toolIndex = 0;
+  private x = 36;
+  private pouring = false;
+  private lastInput = Date.now();
+  private labelUntil = 0;
+  private lastWheel = 0;
+
+  private frame = 0;
+  private backAt = 0;
+  private backPic = "";
+  private frontPic = "";
+  private picAt = 0;
+  private stopped = false;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private readonly unbind = listen("input", (event) => this.onInput(event));
+
+  /** Step timing, logged now and then to keep an eye on the bar's speed. */
+  private work = 0;
+  private simMs = 0;
+  private steps = 0;
+  private statsAt = Date.now();
+
+  start(): void {
+    console.log(`${APP}: started`);
+    landscape(this.world, Date.now() % 7);
+    this.tick();
+  }
+
+  private tick(): void {
+    if (this.stopped) return;
+    const t0 = Date.now();
+    try {
+      this.update(t0);
+      const t1 = Date.now();
+      this.simMs += t1 - t0;
+      this.draw(t0);
+    } catch (err) {
+      report(err);
+    }
+    const spent = Date.now() - t0;
+    this.work += spent;
+    this.steps++;
+    if (this.steps >= 600) {
+      console.log(`${APP}: ${this.steps} steps, ${Math.round(this.work / this.steps)} ms each (sim ${Math.round(this.simMs / this.steps)}), ${this.screen.frames} frames (${Math.round(this.screen.waited / Math.max(1, this.screen.frames))} ms each) in ${Math.round((t0 - this.statsAt) / 1000)} s`);
+      this.work = 0;
+      this.simMs = 0;
+      this.steps = 0;
+      this.screen.frames = 0;
+      this.screen.waited = 0;
+      this.statsAt = t0;
+    }
+    this.timer = setTimeout(() => this.tick(), Math.max(10, TICK_MS - spent));
+  }
+
+  private update(now: number): void {
+    this.frame++;
+    if (this.mode === "hourglass") {
+      this.glass?.step(now);
+      return;
+    }
+    if (this.director === null && now - this.lastInput >= IDLE_MS) {
+      this.director = new Director(Math.floor(now / 1000) % SCENES.length);
+      this.pouring = false;
+    }
+    if (this.director !== null) {
+      this.director.step(this.world);
+      this.x = this.director.x;
+    } else if (this.pouring) {
+      const tool = TOOLS[this.toolIndex].tool;
+      if (tool === DRAIN) this.world.drain();
+      else this.world.pour(this.x, tool);
+    }
+    this.world.step();
+  }
+
+  // ---- Drawing ----
+
+  private draw(now: number): void {
+    if (this.screen.busy) return;
+    const elements = this.mode === "hourglass" ? this.glassFront(now) : this.sandFront(now);
+    if (now >= this.backAt) {
+      this.backAt = now + BACK_MS;
+      this.back(now, elements);
+    } else {
+      // The back elements as last drawn: unchanged, so they are not sent again.
+      this.back(now, elements, true);
+    }
+    this.screen.show(elements);
+  }
+
+  private cursorTone(): number {
+    if (this.director !== null) return this.director.tool;
+    const tool = TOOLS[this.toolIndex].tool;
+    // The emitter shows the material it pours, blinking white while idle so it can be found.
+    if (tool === DRAIN || tool === EMPTY) return (this.frame >> 3) & 1 ? EMPTY : STONE;
+    if (this.pouring) return tool;
+    return (this.frame >> 3) & 1 ? EMPTY : tool;
+  }
+
+  private sandFront(now: number): Element[] {
+    const showLabel = now < this.labelUntil;
+    const tool = TOOLS[this.toolIndex];
+    const color = tool.tool === EMPTY || tool.tool === DRAIN ? WHITE : `${COLORS[tool.tool][0]}FF`;
+    return [
+      { id: "f_sim", type: "xpmbitmap", data: (this.frontPic = this.painter.paint(this.frame, this.x, this.cursorTone())), x: 0, y: 0, align: "top_left", z_index: 0 },
+      {
+        id: "f_text",
+        type: "text",
+        text: showLabel ? tool.name : BLANK,
+        font: "small",
+        color,
+        x: this.x < 36 ? 70 : 2,
+        y: 8,
+        align: this.x < 36 ? "mid_right" : "mid_left",
+        z_index: 2,
+      },
+      { id: "f_hint", type: "text", text: BLANK, font: "small", color: DIM, x: 46, y: 12, align: "center", z_index: 2 },
+    ];
+  }
+
+  private glassFront(now: number): Element[] {
+    const g = this.glass!;
+    let main: string;
+    let hint: string;
+    let color = WHITE;
+    switch (g.state) {
+      case "setup":
+        main = `${g.minutes} min`;
+        hint = "Start to run";
+        break;
+      case "running":
+        main = clock(g.left(now));
+        hint = BLANK;
+        color = SAND_TEXT;
+        break;
+      case "paused":
+        main = clock(g.left(now));
+        hint = "Paused";
+        color = (this.frame >> 4) & 1 ? WHITE : DIM;
+        break;
+      default:
+        main = "Done";
+        hint = "Start to flip";
+        color = (this.frame >> 3) & 1 ? SAND_TEXT : WHITE;
+    }
+    const centered = hint === BLANK;
+    return [
+      { id: "f_sim", type: "xpmbitmap", data: (this.frontPic = this.glassPainter!.paint(this.frame)), x: 3, y: 0, align: "top_left", z_index: 0 },
+      { id: "f_text", type: "text", text: main, font: centered ? "large" : "bold", color, x: 44, y: centered ? 8 : 5, align: "center", z_index: 2 },
+      { id: "f_hint", type: "text", text: hint, font: "small", color: DIM, x: 44, y: 12, align: "center", z_index: 2 },
+    ];
+  }
+
+  /** The back display: what the front is doing, for the people around, and a small gray picture of it. */
+  private back(now: number, out: Element[], keep = false): void {
+    if (keep) {
+      if (this.lastBack.length > 0) for (const e of this.lastBack) out.push(e);
+      return;
+    }
+    const b = (e: Record<string, unknown> & { id: string; type: string }): Element => ({ ...e, display: "back" });
+    let title: string;
+    let caption: string;
+    let pic = this.backPic;
+    if (this.mode === "hourglass") {
+      const g = this.glass!;
+      title = g.state === "setup" ? `${g.minutes} min` : g.state === "done" ? "Done" : clock(g.left(now));
+      caption = g.state === "running" ? `HOURGLASS OF ${g.minutes} MIN` : g.state === "paused" ? "PAUSED" : g.state === "done" ? "TIME IS UP" : "HOURGLASS";
+      if (now >= this.picAt) {
+        pic = this.frontPic;
+        this.picAt = now + 2 * BACK_MS;
+      }
+    } else {
+      const auto = this.director !== null;
+      title = auto ? SCENES[this.director!.scene].name : TOOLS[this.toolIndex].name;
+      caption = `${this.world.count()} GRAINS${auto ? " - AUTO" : ""}`;
+      if (now >= this.picAt) {
+        pic = this.frontPic;
+        this.picAt = now + 2 * BACK_MS;
+      }
+    }
+    this.backPic = pic;
+    const glass = this.mode === "hourglass";
+    this.lastBack = [
+      b({ id: "b_title", type: "text", text: title, font: "large", color: WHITE, x: glass ? 56 : 4, y: glass ? 20 : 3, align: "top_left" }),
+      b({ id: "b_caption", type: "text", text: caption, font: "small", color: DIM, x: glass ? 56 : 4, y: glass ? 40 : 66, align: "top_left" }),
+      b({ id: "b_pic", type: "xpmbitmap", data: pic, x: glass ? 20 : 38, y: glass ? 32 : 32, align: "top_left" }),
+    ];
+    for (const e of this.lastBack) out.push(e);
+  }
+  private lastBack: Element[] = [];
+
+  // ---- Input ----
+
+  private onInput(event: BusyInputEvent): void {
+    if (this.stopped) return;
+    const now = Date.now();
+    this.lastInput = now;
+    if (this.director !== null) {
+      // The first touch takes over from attract mode: the world stays, the emitter is the user's now.
+      this.director = null;
+      this.labelUntil = now + LABEL_MS;
+    }
+
+    if (event.key === "encoder") {
+      if (this.mode === "hourglass") {
+        const g = this.glass!;
+        if (g.state === "setup") g.minutes = nextMinutes(g.minutes, event.delta);
+        return;
+      }
+      // A quick turn moves further: across the whole bar in a flick.
+      const fast = now - this.lastWheel < 70;
+      this.lastWheel = now;
+      this.x = Math.max(0, Math.min(this.world.w - 1, this.x + event.delta * (fast ? 3 : 1)));
+      return;
+    }
+
+    if (event.key === "back") {
+      if (event.action !== "short") return;
+      // Firmware 1.3.1 clears the app's screen on a short Back; the app ends anyway, but draw whole if it does not.
+      this.screen.invalidate();
+      this.stop();
+      return;
+    }
+
+    if (this.mode === "sandbox") this.sandInput(event.key, event.action, now);
+    else this.glassInput(event.key, event.action, now);
+  }
+
+  private sandInput(key: "ok" | "start", action: string, now: number): void {
+    if (key === "start") {
+      if (action === "press") this.pouring = true;
+      else if (action === "release") this.pouring = false;
+      return;
+    }
+    if (action === "short") {
+      this.toolIndex = (this.toolIndex + 1) % TOOLS.length;
+      this.labelUntil = now + LABEL_MS;
+    } else if (action === "long") {
+      this.mode = "hourglass";
+      this.pouring = false;
+      if (this.glass === null) {
+        this.glass = new Hourglass(this.minutes);
+        this.glassPainter = new Painter(this.glass.world);
+      }
+      this.glassPainter!.invalidate();
+      this.backAt = 0;
+      this.picAt = 0;
+    }
+  }
+
+  private glassInput(key: "ok" | "start", action: string, now: number): void {
+    const g = this.glass!;
+    if (key === "start" && action === "short") {
+      if (g.state === "setup") {
+        this.minutes = g.minutes;
+        localStorage.setItem(MINUTES_KEY, String(g.minutes));
+        g.start(now);
+      } else if (g.state === "running") g.pause(now);
+      else if (g.state === "paused") g.start(now);
+      else g.flip(now);
+    } else if (key === "ok" && action === "short") {
+      // Back to the full glass, the same minutes.
+      g.minutes = this.minutes;
+      g.fill();
+    } else if (key === "ok" && action === "long") {
+      this.mode = "sandbox";
+      this.painter.invalidate();
+      this.labelUntil = now + LABEL_MS;
+      this.picAt = 0;
+    }
+    this.backAt = 0;
+  }
+
+  /** Releases the step timer and the input handler: with nothing left, the app ends and the bar takes the screen. */
+  private stop(): void {
+    this.stopped = true;
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    this.screen.close();
+    // Not from inside the handler that is running now: the app would end while it still runs.
+    setTimeout(this.unbind, 0);
+  }
+}
+
+new App().start();

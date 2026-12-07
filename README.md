@@ -1,0 +1,67 @@
+# Sandbox
+
+A falling-sand world on the BUSY Bar. Pour sand, water, seeds, fire, lava, oil and stone onto the 72 × 16 front screen and watch them behave: sand piles into dunes, water levels out, seeds sprout, fire burns a meadow and dies out, lava meets water and turns to stone and steam. It opens on a landscape of dunes, ponds and young plants and, left alone, keeps painting by itself. Switched to the hourglass, it runs a real-time timer of 1 to 90 minutes.
+
+<img src="screenshots/front-1@8x.png" width="576" alt="The opening landscape: sand dunes, small ponds and young plants">
+<img src="screenshots/front-2@8x.png" width="576" alt="Attract mode sets the meadow on fire">
+<img src="screenshots/front-3@8x.png" width="576" alt="The fire spreads from stem to stem, throwing flames and steam">
+<img src="screenshots/front-4@8x.png" width="576" alt="The hourglass running, with the time left next to it">
+<img src="screenshots/back-1@8x.png" width="480" alt="The back display: the scene's name, a gray picture of the world and the number of grains">
+<img src="screenshots/back-2@8x.png" width="480" alt="The back display in hourglass mode: the glass and the time left">
+
+## How to use
+
+- **Start**: hold to pour from the emitter at the top. In the hourglass: start, pause and resume; when the time is up, turn the glass over
+- **Wheel turn**: moves the emitter; a quick turn moves it further. In the hourglass, before it runs: sets the minutes
+- **Wheel press**: the next material: Sand, Water, Seeds, Fire, Lava, Oil, Stone, Eraser, Drain. In the hourglass: fills the glass again
+- **Wheel press, held**: switches between the sandbox and the hourglass
+- **Back**: quits the app
+
+The material's name shows for a moment after a wheel press, and the emitter blinks in its color. The Eraser digs grains out from the top down; the Drain opens the floor while Start is held.
+
+After 20 seconds without a touch the bar paints by itself, scene after scene: dunes, a waterfall, a forest fire that grows back, a volcano, an oil slick on fire. Any control hands the world back to you as it is.
+
+## The materials
+
+| Material | Behaviour |
+| --- | --- |
+| Sand | Falls, piles and slides; sinks through water and oil |
+| Water | Flows and spreads to its level; puts fire out |
+| Seeds | Fall, land and grow into stems with side leaves; plants slowly drink nearby water |
+| Fire | Falls as sparks, burns plants, seeds and oil in place, throws flames up |
+| Lava | Creeps; with water it turns to stone and the water to steam; sets plants and oil on fire |
+| Oil | Floats on water, burns fast |
+| Stone | Drops straight down, stacks into pillars |
+| Steam | Rises; some of it rains back down as water |
+
+## Hourglass
+
+The glass holds 35 grains. A closed gate sits in the neck, and the clock lets the grains through one at a time, timed so the last one drops as the time runs out; the sand above caves in and the pile below grows as in a real hourglass. The time left is shown next to the glass and on the back screen. The last length set is kept in the app's local storage.
+
+## Privacy
+
+No network requests, no settings, no account. The app talks only to the bar it runs on.
+
+## How it is made
+
+- `src/sim.ts`: the world, in typed arrays, stepped in one pass from the bottom row up with the direction alternating along each row. Rows where nothing changed sleep, and only the columns around the last change are scanned: on the bar's JerryScript a plain loop iteration costs tens of microseconds, so the work follows the motion. Random numbers come from a table made at load: a 32-bit generator would make a heap number per call.
+- `src/render.ts`: the world as an XPM2 image for the bar's `xpmbitmap` element, 29 colors: three shades of sand, a glinting water surface, fire from white-hot to red. Rows are cached and rebuilt only when they change or shimmer.
+- `src/attract.ts`: the scenes of attract mode, as moves of the emitter.
+- `src/hourglass.ts`: the hourglass, a small world of its own.
+- `src/bar.ts`: one display request at a time, only the elements that changed.
+- `tests/sim.test.ts`: the rules (sand piles, water levels, oil floats, lava and water, fire, seeds, steam), the scenes, the hourglass's timing, and the image format. `tests/preview.ts` renders attract mode to PNG frames on Node.
+
+## Build, test and install
+
+```sh
+npm ci
+npm test              # Node 24 or newer
+npm run build         # dist/io.github.jacks0n23.sandbox.tgz
+npm run app:install   # on a BUSY Bar connected over USB
+```
+
+Or open the folder in BUSY Bar Emulator.
+
+## License
+
+MIT
