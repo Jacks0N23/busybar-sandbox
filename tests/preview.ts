@@ -6,7 +6,7 @@ import { writeFileSync, mkdirSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { World } from "../src/sim.ts";
 import { Director, FOREST, FOREST_GROW, landscape } from "../src/attract.ts";
-import { xpm } from "../src/render.ts";
+import { sky, xpm } from "../src/render.ts";
 
 const out = process.argv[2] ?? "preview";
 const steps = Number(process.argv[3] ?? 3000);
@@ -31,27 +31,37 @@ function chunk(type: string, data: Uint8Array): Buffer {
   return Buffer.concat([len, td, crc]);
 }
 
-function png(image: string): Buffer {
+/** An XPM image as rows of RGB, `null` where it is transparent. */
+function decode(image: string): (number[] | null)[][] {
   const lines = image.split("\n");
-  const [w, h, n] = lines[1].split(" ").map(Number);
-  const pal = new Map<string, number[]>();
+  const n = Number(lines[1].split(" ")[2]);
+  const pal = new Map<string, number[] | null>();
   for (const l of lines.slice(2, 2 + n)) {
     const hex = l.slice(4);
-    pal.set(l[0], hex === "none" ? [0, 0, 0] : [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
+    pal.set(l[0], hex === "none" ? null : [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
   }
-  const rows = lines.slice(2 + n);
+  return lines.slice(2 + n).map((r) => [...r].map((ch) => pal.get(ch)!));
+}
+
+const BACK = decode(sky(72, 16));
+
+function png(image: string): Buffer {
+  const front = decode(image);
+  const h = front.length;
+  const w = front[0].length;
   const W = w * S;
   const H = h * S;
   const raw = Buffer.alloc((W * 3 + 1) * H);
   for (let y = 0; y < H; y++) {
     raw[y * (W * 3 + 1)] = 0;
     for (let x = 0; x < W; x++) {
-      const inset = x % S === 0 || y % S === 0;
-      const c = pal.get(rows[Math.floor(y / S)][Math.floor(x / S)])!;
+      // A thin dark gap between LEDs, as on the bar.
+      const inset = x % S === 0 || y % S === 0 || x % S === S - 1 || y % S === S - 1;
+      const c = front[Math.floor(y / S)][Math.floor(x / S)] ?? BACK[Math.floor(y / S)][Math.floor(x / S)] ?? [0, 0, 0];
       const o = y * (W * 3 + 1) + 1 + x * 3;
-      raw[o] = inset ? c[0] * 0.6 : c[0];
-      raw[o + 1] = inset ? c[1] * 0.6 : c[1];
-      raw[o + 2] = inset ? c[2] * 0.6 : c[2];
+      raw[o] = inset ? c[0] * 0.25 : c[0];
+      raw[o + 1] = inset ? c[1] * 0.25 : c[1];
+      raw[o + 2] = inset ? c[2] * 0.25 : c[2];
     }
   }
   const ihdr = Buffer.alloc(13);

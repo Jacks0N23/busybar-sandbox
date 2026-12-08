@@ -1,4 +1,4 @@
-**A falling-sand world on your desk.** Pour sand, water, seeds, fire, lava, oil and stone onto the BUSY Bar's front screen and watch them behave: sand piles into dunes, water finds its level, seeds sprout, fire spreads through a meadow and dies out, lava turns water into steam and itself into stone. Every one of the 72 × 16 pixels is a grain.
+**A falling-sand world on your desk.** Pour sand, water, seeds, fire, lava, oil and stone onto the BUSY Bar's front screen and watch them behave: sand piles into dunes, water finds its level, seeds sprout, fire spreads through a meadow and dies out, lava turns water into steam and itself into stone. Every one of the 72 × 16 pixels is a grain, under a starry night sky with a crescent moon.
 
 It opens on a landscape of dunes, ponds and young plants, and left alone it keeps painting by itself, scene after scene. Turn it into an hourglass, and the sand runs through the neck in real time.
 
@@ -6,7 +6,7 @@ It opens on a landscape of dunes, ponds and young plants, and left alone it keep
 
 - **Start**: hold to pour from the emitter at the top
 - **Wheel turn**: moves the emitter left and right; a quick turn moves it further
-- **Wheel press**: the next material: Sand, Water, Seeds, Fire, Lava, Oil, Stone, Eraser, Drain. Its name shows for a moment, and the emitter takes its color
+- **Wheel press**: the next material: Sand, Water, Seeds, Fire, Lava, Oil, Stone, Eraser, Drain. Its name and a swatch fade in for a moment, and the emitter takes its color
 - **Wheel press, held**: switches between the sandbox and the hourglass
 - **Back**: quits
 
@@ -33,7 +33,7 @@ Hold the wheel down to switch to the hourglass. Turn the wheel to set 1 to 90 mi
 
 ## Back screen
 
-The back screen shows the material in your hand or the name of the scene, the number of grains, the hourglass's time left, and a small gray picture of the world.
+The back screen shows the material in your hand or the name of the scene, the number of grains, the hourglass's time left, and a gray picture of the world at twice the size.
 
 ## Good to know
 

@@ -347,12 +347,22 @@ export class World {
     }
   }
 
+  /**
+   * Falls from `i` into `below`, two cells at once through open air: on a bar that steps about ten times a second, a
+   * grain then crosses the screen in under a second instead of drifting down.
+   */
+  private fall(i: number, below: number, y: number): void {
+    const next = below + this.w;
+    if (y < this.h - 2 && this.type[below] === EMPTY && this.type[next] === EMPTY) this.swap(i, next);
+    else this.swap(i, below);
+  }
+
   /** Sand and seeds: straight down, else slide down one side. Returns whether it moved. */
   private powder(i: number, x: number, y: number, t: number): boolean {
     if (y === this.h - 1) return false;
     const below = i + this.w;
     if (this.yields(t, below)) {
-      this.swap(i, below);
+      this.fall(i, below, y);
       return true;
     }
     const d = this.rand(2) === 0 ? -1 : 1;
@@ -372,7 +382,7 @@ export class World {
   private stone(i: number, y: number): void {
     if (y === this.h - 1) return;
     const below = i + this.w;
-    if (this.yields(STONE, below)) this.swap(i, below);
+    if (this.yields(STONE, below)) this.fall(i, below, y);
   }
 
   /**
@@ -402,7 +412,7 @@ export class World {
     if (y < this.h - 1) {
       const below = i + w;
       if (this.yields(t, below)) {
-        this.swap(i, below);
+        this.fall(i, below, y);
         return true;
       }
       const d = this.rand(2) === 0 ? -1 : 1;

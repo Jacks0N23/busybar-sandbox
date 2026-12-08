@@ -6,19 +6,22 @@
  */
 import { EMPTY, FIRE, LAVA, OIL, PLANT, ROOTED, SAND, SEED, SPARK, STEAM, STONE, WALL, WATER, WOOD, type World } from "./sim.ts";
 
-/** Each material's tones, darkest last where it matters. */
+/**
+ * Each material's tones. Sand and water are lit from above: a light top surface, darker the deeper they lie, with a
+ * grain or a ripple of their own here and there. 31 colors and the transparent one: the most an XPM may have.
+ */
 export const COLORS: Record<number, readonly string[]> = {
-  [SAND]: ["#E9C46A", "#D8AE52", "#C4963E"],
-  [WATER]: ["#1D4ED8", "#2563EB", "#1E40AF", "#7DB4FF"],
-  [STONE]: ["#8A8F98", "#6B7079", "#545862"],
-  [FIRE]: ["#FFF3B0", "#FFC23C", "#FF7A1A", "#D9320E"],
-  [PLANT]: ["#3DBE4A", "#2C9A3A", "#1F7A2E", "#9BEA6B"],
-  [LAVA]: ["#FF5A1F", "#F03A0C", "#FF8C2E"],
-  [STEAM]: ["#AFC3D6", "#7F93A8"],
-  [OIL]: ["#6B4A2A", "#4A321C"],
-  [SEED]: ["#C9A36B"],
-  [WALL]: ["#5C7896"],
-  [WOOD]: ["#8C5A2E"],
+  [SAND]: ["#F6D98A", "#E6BD62", "#D2A44E", "#B9893B"],
+  [WATER]: ["#9CCBFF", "#3B82F6", "#2B6BE6", "#1E4FC8", "#6EA8FF"],
+  [STONE]: ["#A3A8B2", "#80858F", "#5F646E"],
+  [FIRE]: ["#FFF6C4", "#FFC23C", "#FF7A1A", "#D9320E"],
+  [PLANT]: ["#46C653", "#2F9E3D", "#21802F", "#A6F07A"],
+  [LAVA]: ["#FF5A1F", "#E8380C", "#FF9A3A"],
+  [STEAM]: ["#C3D3E3", "#8EA1B6"],
+  [OIL]: ["#96683C", "#6E4A2A"],
+  [SEED]: ["#D6B27A"],
+  [WALL]: ["#9CC0E6"],
+  [WOOD]: ["#9A6534"],
 };
 
 /** The emitter's own color while nothing is poured: white. */
@@ -49,13 +52,20 @@ function code(world: World, i: number, frame: number): number {
   const s = world.shade[i];
   const base = BASE[t];
   switch (t) {
-    case SAND:
-      return base + (s % 3);
-    case WATER: {
-      // The surface catches the light; below it the water ripples now and then.
+    case SAND: {
+      // The top grain catches the light; below it two shades of grain, darker in the lowest rows.
       const above = i >= world.w ? world.type[i - world.w] : EMPTY;
-      if (above !== WATER && above !== OIL) return base + ((s + (frame >> 2)) % 5 === 0 ? 0 : 3);
-      return base + ((s + (frame >> 3)) % 7 === 0 ? 1 : s % 3 === 0 ? 2 : 0);
+      if (above === EMPTY || above === FIRE || above === STEAM) return base + ((s & 7) === 0 ? 1 : 0);
+      const y = (i / world.w) | 0;
+      return base + 1 + (s & 1) + (y >= world.h - 4 && (s & 2) === 0 ? 1 : 0);
+    }
+    case WATER: {
+      // A bright surface that glints now and then; below it the water deepens and ripples slowly.
+      const above = i >= world.w ? world.type[i - world.w] : EMPTY;
+      if (above !== WATER && above !== OIL) return base + ((s + (frame >> 2)) % 9 === 0 ? 4 : 0);
+      if ((s + (frame >> 3)) % 11 === 0) return base + 4;
+      const y = (i / world.w) | 0;
+      return base + (y >= world.h - 3 ? 3 : 1 + (s & 1));
     }
     case FIRE: {
       let life = world.life[i];
@@ -119,9 +129,14 @@ export class Painter {
     const w = world.w;
     const line = this.line;
     const shimmer = (frame & 1) === 0;
+    // A row is built again when it changed, when the row above changed (which grains lie on top), when it shimmers.
+    let above = 0;
     for (let y = 0; y < world.h; y++) {
-      if (world.dirty[y] === 0 && !(shimmer && this.anim[y] === 1) && !(y === 0 && cursor >= 0)) continue;
+      const changed = world.dirty[y];
       world.dirty[y] = 0;
+      const build = changed === 1 || above === 1 || (shimmer && this.anim[y] === 1) || (y === 0 && cursor >= 0);
+      above = changed;
+      if (!build) continue;
       const off = y * w;
       let anim = 0;
       for (let x = 0; x < w; x++) {
@@ -146,26 +161,77 @@ export function xpm(world: World, frame: number, cursor = -1, cursorTone = EMPTY
   return new Painter(world).paint(frame, cursor, cursorTone);
 }
 
-/** Grays for the back display, by material: bright for fire and lava, dark for oil and stone. */
-const GRAY: readonly string[] = ["", "B", "6", "5", "F", "8", "D", "4", "3", "7", "A", "6"];
+/** The sky behind the world, top to bottom: a desert night that warms towards the horizon. */
+const SKY = ["#0B1230", "#111A3D", "#18214A", "#212757", "#2C2B60", "#392E66", "#472F66"];
+/** A 4×4 ordered dither: the gradient blends from one tone to the next with no visible bands. */
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const STARS: readonly (readonly [number, number, string])[] = [
+  [5, 1, "*"], [17, 3, "+"], [29, 0, "+"], [41, 2, "*"], [52, 4, "+"], [9, 5, "+"], [35, 6, "+"], [70, 1, "+"], [24, 7, "+"], [58, 0, "*"],
+];
 
 /**
- * The world in 16 grays at `scale`× for the back display: a small live picture of what the front shows.
+ * The background, drawn once and sent once: a dithered night sky with a few stars and a crescent moon. The world is
+ * drawn over it with its empty cells transparent, so the sky costs nothing per frame.
  */
-export function grayXpm(world: World, scale: number): string {
-  const w = world.w * scale;
-  const h = world.h * scale;
-  const rows: string[] = ["! XPM2", `${w} ${h} 11 1`, ". c none"];
-  const used = ["3", "4", "5", "6", "7", "8", "A", "B", "D", "F"];
-  for (const g of used) rows.push(`${g} c #${g}${g}${g}${g}${g}${g}`);
-  for (let y = 0; y < world.h; y++) {
-    let line = "";
-    for (let x = 0; x < world.w; x++) {
-      const t = world.type[y * world.w + x];
-      const c = t === EMPTY ? "." : GRAY[t];
-      for (let k = 0; k < scale; k++) line += c;
+export function sky(w: number, h: number): string {
+  const head = ["! XPM2", `${w} ${h} ${SKY.length + 4} 1`];
+  for (let k = 0; k < SKY.length; k++) head.push(`${k} c ${SKY[k]}`);
+  head.push("* c #E8ECFF", "+ c #8790C4", "m c #F4E7B4", "n c #A89C78");
+  const rows: string[][] = [];
+  for (let y = 0; y < h; y++) {
+    const pos = (y / (h - 1)) * (SKY.length - 1);
+    const lo = Math.floor(pos);
+    const frac = pos - lo;
+    const row: string[] = [];
+    for (let x = 0; x < w; x++) {
+      const up = frac * 16 > BAYER[(y & 3) * 4 + (x & 3)] && lo + 1 < SKY.length;
+      row.push(String(up ? lo + 1 : lo));
     }
-    for (let k = 0; k < scale; k++) rows.push(line);
+    rows.push(row);
   }
-  return rows.join("\n");
+  for (const [x, y, c] of STARS) if (x < w && y < h) rows[y][x] = c;
+  // A crescent moon near the top right.
+  const moon: readonly (readonly [number, number, string])[] = [
+    [63, 1, "n"], [64, 1, "m"], [62, 2, "m"], [63, 2, "n"], [62, 3, "m"], [63, 3, "n"], [63, 4, "n"], [64, 4, "m"],
+  ];
+  for (const [x, y, c] of moon) if (x < w && y < h) rows[y][x] = c;
+  return [...head, ...rows.map((r) => r.join(""))].join("\n");
+}
+
+/**
+ * An XPM image at twice its size, for the back display. The rows are doubled with a native regular expression and
+ * repeated, so it costs a few string operations, not a loop over every pixel.
+ */
+export function double(image: string): string {
+  const lines = image.split("\n");
+  const dims = lines[1].split(" ");
+  const colors = Number(dims[2]);
+  const out = [lines[0], `${Number(dims[0]) * 2} ${Number(dims[1]) * 2} ${dims[2]} ${dims[3]}`];
+  for (let k = 2; k < 2 + colors; k++) out.push(lines[k]);
+  for (let k = 2 + colors; k < lines.length; k++) {
+    const row = lines[k].replace(/./g, "$&$&");
+    out.push(row, row);
+  }
+  return out.join("\n");
+}
+
+/** The swatch's shape: L lit (top right), M middle, D shadow (bottom left). */
+const SWATCH = [".MLL.", "MMMLL", "MMMML", "DMMMM", ".DDM."];
+const ERASER = [".WWW.", "W...W", "W...W", "W...W", ".WWW."];
+const DRAIN = ["..W..", "..W..", "W.W.W", ".WWW.", "..W.."];
+
+/**
+ * A 5×5 swatch of a material, shaded like a grain lit from the top right, for the label that names it. A material
+ * number that has no colors gets the eraser's ring when `tool` is `EMPTY`, else the drain's arrow.
+ */
+export function swatch(tool: number): string {
+  const tones = COLORS[tool];
+  if (!tones) {
+    const rows = tool === EMPTY ? ERASER : DRAIN;
+    return ["! XPM2", "5 5 2 1", ". c none", "W c #FFFFFF", ...rows].join("\n");
+  }
+  const light = tones[0];
+  const mid = tones[Math.min(1, tones.length - 1)];
+  const dark = tones[tool === SAND || tool === WATER ? 3 : tones.length - 1];
+  return ["! XPM2", "5 5 4 1", ". c none", `L c ${light}`, `M c ${mid}`, `D c ${dark}`, ...SWATCH].join("\n");
 }

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { EMPTY, FIRE, LAVA, OIL, PLANT, SAND, SEED, SPARK, STEAM, STONE, WATER, World } from "../src/sim.ts";
 import { Director, SCENES } from "../src/attract.ts";
 import { Hourglass } from "../src/hourglass.ts";
-import { Painter, xpm } from "../src/render.ts";
+import { double, Painter, sky, xpm } from "../src/render.ts";
 
 function run(world: World, steps: number): void {
   for (let i = 0; i < steps; i++) world.step();
@@ -231,4 +231,28 @@ test("between scenes the old world is gone, plants in the air included", () => {
   }
   assert.equal(countOf(w, PLANT), 0);
   assert.ok(steps <= 152, `drained in ${steps} steps`);
+});
+
+test("the sky and the doubled picture are valid XPM2 of the right size", () => {
+  const check = (image: string, w: number, h: number) => {
+    const lines = image.split("\n");
+    const [width, height, colors] = lines[1].split(" ").map(Number);
+    assert.equal(width, w);
+    assert.equal(height, h);
+    assert.ok(colors <= 32);
+    const keys = new Set(lines.slice(2, 2 + colors).map((l) => l[0]));
+    const rows = lines.slice(2 + colors);
+    assert.equal(rows.length, h);
+    for (const row of rows) {
+      assert.equal(row.length, w);
+      for (const ch of row) assert.ok(keys.has(ch), `unknown pixel ${ch}`);
+    }
+  };
+  check(sky(72, 16), 72, 16);
+  const w = new World(72, 16, 2);
+  for (let i = 0; i < 50; i++) {
+    w.pour(30, SAND);
+    w.step();
+  }
+  check(double(xpm(w, 3)), 144, 32);
 });

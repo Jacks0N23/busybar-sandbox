@@ -13,8 +13,22 @@ const DRAW = `http://${__BUSY_ADDR__}/api/display/draw`;
 /** A display element as the draw API takes it. `id` is the key the BUSY Bar replaces elements by. */
 export type Element = { readonly id: string; readonly type: string } & Record<string, unknown>;
 
+/** Whether two flat elements have the same fields: strings compare by content natively, with no JSON copy. */
+function same(a: Element | undefined, b: Element): boolean {
+  if (a === b) return true;
+  if (a === undefined) return false;
+  let n = 0;
+  for (const key in b) {
+    if (a[key] !== b[key]) return false;
+    n++;
+  }
+  for (const _ in a) n--;
+  return n === 0;
+}
+
 export class Screen {
-  private sent: Record<string, string> = {};
+  /** The elements as last sent, by id: compared field by field, so no JSON copy of big images is kept. */
+  private sent: Record<string, Element> = {};
   private wanted: Element[] = [];
   private dirty = false;
   private closed = false;
@@ -55,12 +69,7 @@ export class Screen {
         this.dirty = false;
         const frame = this.wanted;
         const changed: Element[] = [];
-        const texts: string[] = [];
-        for (const element of frame) {
-          const text = JSON.stringify(element);
-          texts.push(text);
-          if (this.sent[element.id] !== text) changed.push(element);
-        }
+        for (const element of frame) if (!same(this.sent[element.id], element)) changed.push(element);
         if (changed.length === 0) continue;
         const t0 = Date.now();
         try {
@@ -70,7 +79,7 @@ export class Screen {
             body: JSON.stringify({ application_name: APP, priority: 50, elements: changed }),
           });
           if (!res.ok) throw new Error(`display/draw answered ${res.status}`);
-          for (let k = 0; k < frame.length; k++) this.sent[frame[k].id] = texts[k];
+          for (const element of changed) this.sent[element.id] = element;
           this.frames++;
           this.waited += Date.now() - t0;
         } catch (err) {

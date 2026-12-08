@@ -17,7 +17,7 @@ A falling-sand world on the BUSY Bar. Pour sand, water, seeds, fire, lava, oil a
 - **Wheel press, held**: switches between the sandbox and the hourglass
 - **Back**: quits the app
 
-The material's name shows for a moment after a wheel press, and the emitter blinks in its color. The Eraser digs grains out from the top down; the Drain opens the floor while Start is held.
+After a wheel press the material's name and a swatch fade in for a moment, and the emitter blinks in its color. The Eraser digs grains out from the top down; the Drain opens the floor while Start is held.
 
 After 20 seconds without a touch the bar paints by itself, scene after scene: dunes, a waterfall, a forest fire that grows back, a volcano, an oil slick on fire. Any control hands the world back to you as it is.
 
@@ -45,7 +45,7 @@ No network requests, no settings, no account. The app talks only to the bar it r
 ## How it is made
 
 - `src/sim.ts`: the world, in typed arrays, stepped in one pass from the bottom row up with the direction alternating along each row. Rows where nothing changed sleep, and only the columns around the last change are scanned: on the bar's JerryScript a plain loop iteration costs tens of microseconds, so the work follows the motion. Random numbers come from a table made at load: a 32-bit generator would make a heap number per call.
-- `src/render.ts`: the world as an XPM2 image for the bar's `xpmbitmap` element, 29 colors: three shades of sand, a glinting water surface, fire from white-hot to red. Rows are cached and rebuilt only when they change or shimmer.
+- `src/render.ts`: the world as an XPM2 image for the bar's `xpmbitmap` element, 31 colors: sand and water lit from above and darker the deeper they lie, a glinting water surface, fire from white-hot to red. Empty cells are transparent over a dithered night sky, a second image sent only once, so the sky costs nothing per frame. Rows are cached and rebuilt only when they change or shimmer. The back display gets the same image at twice the size.
 - `src/attract.ts`: the scenes of attract mode, as moves of the emitter.
 - `src/hourglass.ts`: the hourglass, a small world of its own.
 - `src/bar.ts`: one display request at a time, only the elements that changed.

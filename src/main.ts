@@ -9,7 +9,7 @@
 import { APP, Screen, type Element } from "./bar.ts";
 import { Director, FOREST, FOREST_GROW, landscape, SCENES } from "./attract.ts";
 import { Hourglass } from "./hourglass.ts";
-import { Painter } from "./render.ts";
+import { double, Painter, sky, swatch } from "./render.ts";
 import { EMPTY, FIRE, LAVA, OIL, SAND, SEED, STONE, WATER, World } from "./sim.ts";
 
 /** One step of the world, in ms: the frame rate the bar aims for. */
@@ -42,24 +42,27 @@ const SAND_TEXT = "#E9C46AFF";
 /** A text element with nothing to say: every state keeps the same ids, so switching is one request. */
 const BLANK = " ";
 
-/** The material's name in a light tone of its own color, readable over the world. */
-const LABEL: Record<number, string> = {
-  [SAND]: "#F6DC94FF",
-  [WATER]: "#8CC0FFFF",
-  [SEED]: "#B6F08AFF",
-  [FIRE]: "#FFD25AFF",
-  [LAVA]: "#FF9A4AFF",
-  [OIL]: "#D9A36BFF",
-  [STONE]: "#C9CED6FF",
-};
+/** The night sky behind everything: one element, the same object every frame, so it is sent once. */
+const SKY: Element = { id: "f_sky", type: "xpmbitmap", data: sky(72, 16), x: 0, y: 0, align: "top_left", z_index: 0 };
 
-/** A black outline behind a label: the same text four times, one pixel off each way, so it reads over sand or water. */
-function outline(text: string, x: number, y: number, align: string): Element[] {
+/** Ms a label takes to fade in, and to fade out at the end of its time. */
+const FADE_IN_MS = 200;
+const FADE_OUT_MS = 400;
+
+/** A two-digit hex alpha for a label shown from `start` to `end`, at `now`: it fades in and out instead of blinking. */
+function labelAlpha(now: number, start: number, end: number): string {
+  const k = Math.max(0, Math.min(1, (now - start) / FADE_IN_MS, (end - now) / FADE_OUT_MS));
+  const a = Math.round(k * 255);
+  return a < 16 ? `0${a.toString(16)}` : a.toString(16);
+}
+
+/** An outline in the color of the night sky behind a label: unseen against the sky, it lifts the text off sand and plants. */
+function outline(text: string, x: number, y: number, align: string, alpha = "FF"): Element[] {
   const out: Element[] = [];
   for (let k = 0; k < 4; k++) {
     const dx = k === 0 ? -1 : k === 1 ? 1 : 0;
     const dy = k === 2 ? -1 : k === 3 ? 1 : 0;
-    out.push({ id: `f_o${k}`, type: "text", text, font: "small", color: "#000000FF", x: x + dx, y: y + dy, align, z_index: 1 });
+    out.push({ id: `f_o${k}`, type: "text", text, font: "small", color: `#0B1230${alpha}`, x: x + dx, y: y + dy, align, z_index: 2 });
   }
   return out;
 }
@@ -203,17 +206,28 @@ class App {
   private sandFront(now: number): Element[] {
     const tool = TOOLS[this.toolIndex];
     const text = now < this.labelUntil ? tool.name : BLANK;
-    // At the top, where the world is usually empty, on the side away from the emitter.
+    const alpha = labelAlpha(now, this.labelUntil - LABEL_MS, this.labelUntil);
+    // White text and a swatch of the material, at the top, where the world is usually empty, away from the emitter.
     const right = this.x < 36;
-    const x = right ? 70 : 2;
+    const x = right ? 63 : 9;
     const align = right ? "top_right" : "top_left";
     return [
-      { id: "f_sim", type: "xpmbitmap", data: (this.frontPic = this.painter.paint(this.frame, this.x, this.cursorTone())), x: 0, y: 0, align: "top_left", z_index: 0 },
-      ...outline(text, x, 1, align),
-      { id: "f_text", type: "text", text, font: "small", color: LABEL[tool.tool] ?? WHITE, x, y: 1, align, z_index: 2 },
-      { id: "f_hint", type: "text", text: BLANK, font: "small", color: DIM, x: 46, y: 12, align: "center", z_index: 2 },
+      SKY,
+      { id: "f_sim", type: "xpmbitmap", data: (this.frontPic = this.painter.paint(this.frame, this.x, this.cursorTone())), x: 0, y: 0, align: "top_left", z_index: 1 },
+      ...outline(text, x, 1, align, alpha),
+      { id: "f_text", type: "text", text, font: "small", color: `#FFFFFF${alpha}`, x, y: 1, align, z_index: 3 },
+      { id: "f_sw", type: "xpmbitmap", data: this.swatchOf(tool.tool), x: right ? 66 : 2, y: 3, align: "top_left", z_index: 3, opacity: Math.round((parseInt(alpha, 16) * 100) / 255) },
+      { id: "f_hint", type: "text", text: BLANK, font: "small", color: DIM, x: 46, y: 12, align: "center", z_index: 3 },
     ];
   }
+
+  /** Swatches made once per material and kept: the same string every frame, so an unchanged one is not sent again. */
+  private swatchOf(tool: number): string {
+    let s = this.swatches[tool];
+    if (s === undefined) this.swatches[tool] = s = swatch(tool === DRAIN ? -1 : tool);
+    return s;
+  }
+  private readonly swatches: Record<number, string> = {};
 
   private glassFront(now: number): Element[] {
     const g = this.glass!;
@@ -242,10 +256,12 @@ class App {
     }
     const centered = hint === BLANK;
     return [
-      { id: "f_sim", type: "xpmbitmap", data: (this.frontPic = this.glassPainter!.paint(this.frame)), x: 3, y: 0, align: "top_left", z_index: 0 },
+      SKY,
+      { id: "f_sim", type: "xpmbitmap", data: (this.frontPic = this.glassPainter!.paint(this.frame)), x: 3, y: 0, align: "top_left", z_index: 1 },
       ...outline(BLANK, 2, 1, "top_left"),
-      { id: "f_text", type: "text", text: main, font: centered ? "large" : "bold", color, x: 44, y: centered ? 8 : 5, align: "center", z_index: 2 },
-      { id: "f_hint", type: "text", text: hint, font: "small", color: DIM, x: 44, y: 12, align: "center", z_index: 2 },
+      { id: "f_sw", type: "xpmbitmap", data: this.swatchOf(SAND), x: 2, y: 3, align: "top_left", z_index: 3, opacity: 0 },
+      { id: "f_text", type: "text", text: main, font: centered ? "large" : "bold", color, x: 44, y: centered ? 8 : 5, align: "center", z_index: 3 },
+      { id: "f_hint", type: "text", text: hint, font: "small", color: DIM, x: 44, y: 12, align: "center", z_index: 3 },
     ];
   }
 
@@ -264,7 +280,7 @@ class App {
       title = g.state === "setup" ? `${g.minutes} min` : g.state === "done" ? "Done" : clock(g.left(now));
       caption = g.state === "running" ? `HOURGLASS OF ${g.minutes} MIN` : g.state === "paused" ? "PAUSED" : g.state === "done" ? "TIME IS UP" : "HOURGLASS";
       if (now >= this.picAt) {
-        pic = this.frontPic;
+        pic = double(this.frontPic);
         this.picAt = now + 2 * BACK_MS;
       }
     } else {
@@ -272,16 +288,16 @@ class App {
       title = auto ? SCENES[this.director!.scene].name : TOOLS[this.toolIndex].name;
       caption = `${this.world.count()} GRAINS${auto ? " - AUTO" : ""}`;
       if (now >= this.picAt) {
-        pic = this.frontPic;
+        pic = double(this.frontPic);
         this.picAt = now + 2 * BACK_MS;
       }
     }
     this.backPic = pic;
     const glass = this.mode === "hourglass";
     this.lastBack = [
-      b({ id: "b_title", type: "text", text: title, font: "large", color: WHITE, x: glass ? 56 : 4, y: glass ? 20 : 3, align: "top_left" }),
-      b({ id: "b_caption", type: "text", text: caption, font: "small", color: DIM, x: glass ? 56 : 4, y: glass ? 40 : 66, align: "top_left" }),
-      b({ id: "b_pic", type: "xpmbitmap", data: pic, x: glass ? 20 : 38, y: glass ? 32 : 32, align: "top_left" }),
+      b({ id: "b_title", type: "text", text: title, font: "large", color: WHITE, x: glass ? 52 : 4, y: glass ? 22 : 4, align: "top_left" }),
+      b({ id: "b_caption", type: "text", text: caption, font: "small", color: DIM, x: glass ? 52 : 4, y: glass ? 42 : 66, align: "top_left" }),
+      b({ id: "b_pic", type: "xpmbitmap", data: pic, x: glass ? 10 : 2, y: glass ? 24 : 24, align: "top_left" }),
     ];
     for (const e of this.lastBack) out.push(e);
   }
