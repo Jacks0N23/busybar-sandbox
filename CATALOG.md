@@ -1,4 +1,4 @@
-**A falling-sand world on your desk.** Pour sand, water, seeds, fire, lava, oil and stone onto the BUSY Bar's front screen and watch them behave: sand piles into dunes, water finds its level, seeds sprout, fire spreads through a meadow and dies out, lava turns water into steam and itself into stone. Every one of the 72 × 16 pixels is a grain, under a starry night sky with a crescent moon.
+**A falling-sand world on your desk.** Pour sand, water, seeds, fire, lava, oil and stone onto the BUSY Bar's front screen and watch them behave: sand piles into dunes, water finds its level, seeds sprout, fire spreads through a meadow and dies out, lava turns water into steam and itself into stone. Every one of the 72 × 16 pixels is a grain, under a sky that follows the time of day: blue with clouds and a sun, a sunset, a starry night with a crescent moon.
 
 It opens on a landscape of dunes, ponds and young plants, and left alone it keeps painting by itself, scene after scene. Turn it into an hourglass, and the sand runs through the neck in real time.
 
@@ -35,9 +35,13 @@ Hold the wheel down to switch to the hourglass. Turn the wheel to set 1 to 90 mi
 
 The back screen shows the material in your hand or the name of the scene, the number of grains, the hourglass's time left, and a gray picture of the world at twice the size.
 
+## Sky
+
+On the bar's web page, Apps, Sandbox, choose the **Sky**: *By the time of day* (the default), *Day*, *Sunset* or *Night*. By the time of day it follows the bar's local time: sunset light from 5:00 and from 18:00, day from 7:30, night from 21:00. A change on the web page shows within ten seconds.
+
 ## Good to know
 
-- Nothing is sent anywhere: the app makes no network requests and has no settings.
+- Nothing is sent anywhere: the app talks only to the bar it runs on, and its one setting is the sky.
 - The world is kept only while the app runs.
 - Steps are tuned for the bar's small CPU: only the parts of the world that move are worked out and redrawn.
 

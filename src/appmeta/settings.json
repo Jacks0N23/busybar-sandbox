@@ -1,0 +1,17 @@
+{
+  "format_version": 1,
+  "version": 1,
+  "fields": {
+    "sky": {
+      "type": "enum",
+      "label": "Sky",
+      "default": "auto",
+      "options": [
+        { "value": "auto", "label": "By the time of day" },
+        { "value": "day", "label": "Day" },
+        { "value": "sunset", "label": "Sunset" },
+        { "value": "night", "label": "Night" }
+      ]
+    }
+  }
+}

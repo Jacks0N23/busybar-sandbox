@@ -38,14 +38,21 @@ After 20 seconds without a touch the bar paints by itself, scene after scene: du
 
 The glass holds 35 grains. A closed gate sits in the neck, and the clock lets the grains through one at a time, timed so the last one drops as the time runs out; the sand above caves in and the pile below grows as in a real hourglass. The time left is shown next to the glass and on the back screen. The last length set is kept in the app's local storage.
 
+## Settings
+
+On the BUSY Bar's web page (http://10.0.4.20 over USB): Apps, Sandbox.
+
+- **Sky**: *By the time of day* (default), *Day*, *Sunset* or *Night*. By the time of day it follows the bar's local time (`GET /api/time`): sunset light from 5:00 and from 18:00, day from 7:30, night from 21:00, and night while the bar's clock is not set. The app reads the setting every ten seconds, so a change shows without a restart. Each sky brings its own text colors: dark text on the day sky, white on the others.
+
 ## Privacy
 
-No network requests, no settings, no account. The app talks only to the bar it runs on.
+No network requests and no account: the app talks only to the bar it runs on. Its one setting, the sky, is nothing private.
 
 ## How it is made
 
 - `src/sim.ts`: the world, in typed arrays, stepped in one pass from the bottom row up with the direction alternating along each row. Rows where nothing changed sleep, and only the columns around the last change are scanned: on the bar's JerryScript a plain loop iteration costs tens of microseconds, so the work follows the motion. Random numbers come from a table made at load: a 32-bit generator would make a heap number per call.
-- `src/render.ts`: the world as an XPM2 image for the bar's `xpmbitmap` element, 31 colors: sand and water lit from above and darker the deeper they lie, a glinting water surface, fire from white-hot to red. Empty cells are transparent over a dithered night sky, a second image sent only once, so the sky costs nothing per frame. Rows are cached and rebuilt only when they change or shimmer. The back display gets the same image at twice the size.
+- `src/render.ts`: the world as an XPM2 image for the bar's `xpmbitmap` element, 31 colors: sand and water lit from above and darker the deeper they lie, a glinting water surface, fire from white-hot to red. Empty cells are transparent over the sky, a second image sent only once, so the sky costs nothing per frame. Rows are cached and rebuilt only when they change or shimmer. The back display gets the same image at twice the size.
+- `src/sky.ts`: the day, sunset and night skies, dithered gradients with a sun, clouds, stars or a moon, each with the text colors that read on it, and the choice of sky by the bar's local time.
 - `src/attract.ts`: the scenes of attract mode, as moves of the emitter.
 - `src/hourglass.ts`: the hourglass, a small world of its own.
 - `src/bar.ts`: one display request at a time, only the elements that changed.

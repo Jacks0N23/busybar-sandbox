@@ -1,12 +1,13 @@
 /**
  * Renders attract mode to PNG frames on Node, 8× enlarged, to judge the look without a BUSY Bar:
- * `node tests/preview.ts <out-folder> [steps] [every]`.
+ * `node tests/preview.ts <out-folder> [steps] [every] [day|sunset|night]`.
  */
 import { writeFileSync, mkdirSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { World } from "../src/sim.ts";
 import { Director, FOREST, FOREST_GROW, landscape } from "../src/attract.ts";
-import { sky, xpm } from "../src/render.ts";
+import { Painter } from "../src/render.ts";
+import { theme, type SkyName } from "../src/sky.ts";
 
 const out = process.argv[2] ?? "preview";
 const steps = Number(process.argv[3] ?? 3000);
@@ -43,7 +44,8 @@ function decode(image: string): (number[] | null)[][] {
   return lines.slice(2 + n).map((r) => [...r].map((ch) => pal.get(ch)!));
 }
 
-const BACK = decode(sky(72, 16));
+const SKY = theme((process.argv[5] ?? "night") as SkyName);
+const BACK = decode(SKY.image);
 
 function png(image: string): Buffer {
   const front = decode(image);
@@ -81,8 +83,10 @@ mkdirSync(out, { recursive: true });
 const world = new World(72, 16, 11);
 landscape(world, 3);
 const director = new Director(FOREST, FOREST_GROW);
+const painter = new Painter(world);
+painter.colors(SKY.tones, SKY.cursor);
 for (let i = 1; i <= steps; i++) {
   director.step(world);
   world.step();
-  if (i % every === 0) writeFileSync(`${out}/${String(i).padStart(5, "0")}-s${director.scene}.png`, png(xpm(world, i, director.x, director.tool)));
+  if (i % every === 0) writeFileSync(`${out}/${String(i).padStart(5, "0")}-s${director.scene}.png`, png(painter.paint(i, director.x, director.tool)));
 }

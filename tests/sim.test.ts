@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { EMPTY, FIRE, LAVA, OIL, PLANT, SAND, SEED, SPARK, STEAM, STONE, WATER, World } from "../src/sim.ts";
 import { Director, SCENES } from "../src/attract.ts";
 import { Hourglass } from "../src/hourglass.ts";
-import { double, Painter, sky, xpm } from "../src/render.ts";
+import { double, Painter, xpm } from "../src/render.ts";
+import { localMinutes, offsetOf, skyAt, theme } from "../src/sky.ts";
 
 function run(world: World, steps: number): void {
   for (let i = 0; i < steps; i++) world.step();
@@ -248,11 +249,44 @@ test("the sky and the doubled picture are valid XPM2 of the right size", () => {
       for (const ch of row) assert.ok(keys.has(ch), `unknown pixel ${ch}`);
     }
   };
-  check(sky(72, 16), 72, 16);
+  for (const name of ["day", "sunset", "night"] as const) check(theme(name).image, 72, 16);
   const w = new World(72, 16, 2);
   for (let i = 0; i < 50; i++) {
     w.pour(30, SAND);
     w.step();
   }
   check(double(xpm(w, 3)), 144, 32);
+});
+
+test("the sky follows the local time of day", () => {
+  assert.equal(skyAt(3 * 60), "night");
+  assert.equal(skyAt(6 * 60), "sunset");
+  assert.equal(skyAt(12 * 60), "day");
+  assert.equal(skyAt(19 * 60), "sunset");
+  assert.equal(skyAt(22 * 60), "night");
+  assert.equal(offsetOf("2025-10-02T14:30:45+04:00"), 240);
+  assert.equal(offsetOf("2025-10-02T14:30:45-0330"), -210);
+  assert.equal(offsetOf("2025-10-02T14:30:45Z"), 0);
+  assert.equal(offsetOf("2025-10-02T14:30:45"), null);
+  // 2026-12-07 23:30 UTC is 01:30 the next day at +02:00, and 18:30 the same day at -05:00.
+  const ms = Date.UTC(2026, 11, 7, 23, 30);
+  assert.equal(localMinutes(ms, 120), 90);
+  assert.equal(localMinutes(ms, -300), 18 * 60 + 30);
+});
+
+test("a sky's colors replace tones without changing the pixels", () => {
+  const w = new World(72, 16, 6);
+  for (let i = 0; i < 80; i++) {
+    w.pour(20, WATER);
+    w.pour(50, STEAM);
+    w.step();
+  }
+  const night = new Painter(w).paint(4);
+  const p = new Painter(w);
+  const day = theme("day");
+  p.colors(day.tones, day.cursor);
+  const lit = p.paint(4);
+  const rows = (s: string) => s.split("\n").slice(-16).join("\n");
+  assert.equal(rows(lit), rows(night));
+  assert.notEqual(lit, night);
 });

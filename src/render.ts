@@ -29,18 +29,34 @@ export const CURSOR = "#FFFFFF";
 
 const CODES = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJ";
 
-/** The palette as XPM lines, and the first character code of each material's tones. */
+/** The first character code of each material's tones; code 0 is the idle emitter. */
 const BASE: number[] = [];
-const PALETTE: string[] = [];
 (() => {
   let n = 0;
   for (let t = 1; t <= 11; t++) {
     BASE[t] = CODES.charCodeAt(n);
-    for (const c of COLORS[t]) PALETTE.push(`${CODES[n++]} c ${c}`);
+    n += COLORS[t].length;
   }
-  PALETTE.push(`${CODES[n]} c ${CURSOR}`);
   BASE[0] = CODES.charCodeAt(n);
 })();
+
+/**
+ * The palette as XPM color lines, with some material tones replaced (a sky may need a deeper water surface or grayer
+ * steam) and the idle emitter's color. A replacement keeps the number of tones, so the pixels stay the same.
+ */
+export function palette(tones: Readonly<Record<number, readonly string[]>> = {}, cursor = CURSOR): string[] {
+  const out: string[] = [];
+  let n = 0;
+  for (let t = 1; t <= 11; t++) {
+    const own = COLORS[t];
+    const repl = tones[t];
+    for (let k = 0; k < own.length; k++) out.push(`${CODES[n++]} c ${repl !== undefined && repl[k] !== undefined ? repl[k] : own[k]}`);
+  }
+  out.push(`${CODES[n]} c ${cursor}`);
+  return out;
+}
+
+const PALETTE = palette();
 
 const DOT = ".".charCodeAt(0);
 const CURSOR_CODE = BASE[0];
@@ -104,15 +120,24 @@ export class Painter {
   private readonly rows: string[] = [];
   private readonly anim: Uint8Array;
   private readonly line: number[];
-  private readonly head: string;
+  private head: string;
 
   constructor(world: World) {
     this.world = world;
     this.anim = new Uint8Array(world.h);
     this.line = new Array(world.w);
-    this.head = ["! XPM2", `${world.w} ${world.h} ${PALETTE.length + 1} 1`, ". c none", ...PALETTE].join("\n");
+    this.head = this.header(PALETTE);
     for (let y = 0; y < world.h; y++) this.rows.push("");
     world.dirty.fill(1);
+  }
+
+  private header(colors: readonly string[]): string {
+    return ["! XPM2", `${this.world.w} ${this.world.h} ${colors.length + 1} 1`, ". c none", ...colors].join("\n");
+  }
+
+  /** Colors for a sky: only the header changes, every row stays as it is. */
+  colors(tones: Readonly<Record<number, readonly string[]>>, cursor: string): void {
+    this.head = this.header(palette(tones, cursor));
   }
 
   /** Everything again on the next frame. */
@@ -159,43 +184,6 @@ export class Painter {
 /** The whole world as one XPM2 image, drawn from scratch. */
 export function xpm(world: World, frame: number, cursor = -1, cursorTone = EMPTY): string {
   return new Painter(world).paint(frame, cursor, cursorTone);
-}
-
-/** The sky behind the world, top to bottom: a desert night that warms towards the horizon. */
-const SKY = ["#0B1230", "#111A3D", "#18214A", "#212757", "#2C2B60", "#392E66", "#472F66"];
-/** A 4×4 ordered dither: the gradient blends from one tone to the next with no visible bands. */
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-const STARS: readonly (readonly [number, number, string])[] = [
-  [5, 1, "*"], [17, 3, "+"], [29, 0, "+"], [41, 2, "*"], [52, 4, "+"], [9, 5, "+"], [35, 6, "+"], [70, 1, "+"], [24, 7, "+"], [58, 0, "*"],
-];
-
-/**
- * The background, drawn once and sent once: a dithered night sky with a few stars and a crescent moon. The world is
- * drawn over it with its empty cells transparent, so the sky costs nothing per frame.
- */
-export function sky(w: number, h: number): string {
-  const head = ["! XPM2", `${w} ${h} ${SKY.length + 4} 1`];
-  for (let k = 0; k < SKY.length; k++) head.push(`${k} c ${SKY[k]}`);
-  head.push("* c #E8ECFF", "+ c #8790C4", "m c #F4E7B4", "n c #A89C78");
-  const rows: string[][] = [];
-  for (let y = 0; y < h; y++) {
-    const pos = (y / (h - 1)) * (SKY.length - 1);
-    const lo = Math.floor(pos);
-    const frac = pos - lo;
-    const row: string[] = [];
-    for (let x = 0; x < w; x++) {
-      const up = frac * 16 > BAYER[(y & 3) * 4 + (x & 3)] && lo + 1 < SKY.length;
-      row.push(String(up ? lo + 1 : lo));
-    }
-    rows.push(row);
-  }
-  for (const [x, y, c] of STARS) if (x < w && y < h) rows[y][x] = c;
-  // A crescent moon near the top right.
-  const moon: readonly (readonly [number, number, string])[] = [
-    [63, 1, "n"], [64, 1, "m"], [62, 2, "m"], [63, 2, "n"], [62, 3, "m"], [63, 3, "n"], [63, 4, "n"], [64, 4, "m"],
-  ];
-  for (const [x, y, c] of moon) if (x < w && y < h) rows[y][x] = c;
-  return [...head, ...rows.map((r) => r.join(""))].join("\n");
 }
 
 /**

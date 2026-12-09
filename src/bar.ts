@@ -8,7 +8,32 @@ import manifest from "./appmeta/manifest.json";
 
 export const APP = manifest.id;
 
-const DRAW = `http://${__BUSY_ADDR__}/api/display/draw`;
+const API = `http://${__BUSY_ADDR__}/api`;
+const DRAW = `${API}/display/draw`;
+
+/** The app's settings, field id → value; null when the bar did not answer. */
+export async function readSettings(): Promise<Record<string, unknown> | null> {
+  try {
+    const res = await fetch(`${API}/apps/settings?app_id=${encodeURIComponent(APP)}`);
+    if (!res.ok) return null;
+    const doc = (await res.json()) as { values?: unknown };
+    return doc.values !== null && typeof doc.values === "object" ? (doc.values as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The bar's local time as it gives it, with its offset from UTC, such as "2025-10-02T14:30:45+04:00"; null when it did not answer. */
+export async function readTimestamp(): Promise<string | null> {
+  try {
+    const res = await fetch(`${API}/time`);
+    if (!res.ok) return null;
+    const doc = (await res.json()) as { timestamp?: unknown };
+    return typeof doc.timestamp === "string" ? doc.timestamp : null;
+  } catch {
+    return null;
+  }
+}
 
 /** A display element as the draw API takes it. `id` is the key the BUSY Bar replaces elements by. */
 export type Element = { readonly id: string; readonly type: string } & Record<string, unknown>;
