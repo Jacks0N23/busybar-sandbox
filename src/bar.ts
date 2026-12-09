@@ -87,6 +87,16 @@ export class Screen {
     this.closed = true;
   }
 
+  private async post(elements: Element[]): Promise<void> {
+    const res = await fetch(DRAW, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ application_name: APP, priority: 50, elements }),
+    });
+    if (!res.ok) throw new Error(`display/draw answered ${res.status}`);
+    for (const element of elements) this.sent[element.id] = element;
+  }
+
   private async flush(): Promise<void> {
     this.busy = true;
     try {
@@ -98,13 +108,13 @@ export class Screen {
         if (changed.length === 0) continue;
         const t0 = Date.now();
         try {
-          const res = await fetch(DRAW, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ application_name: APP, priority: 50, elements: changed }),
-          });
-          if (!res.ok) throw new Error(`display/draw answered ${res.status}`);
-          for (const element of changed) this.sent[element.id] = element;
+          // The front first, then the back in a request of its own: two small bodies weigh less on the heap than one
+          // big one, and the front is not kept waiting for the back's picture.
+          const front: Element[] = [];
+          const back: Element[] = [];
+          for (const element of changed) (element.display === "back" ? back : front).push(element);
+          if (front.length > 0) await this.post(front);
+          if (back.length > 0 && !this.closed) await this.post(back);
           this.frames++;
           this.waited += Date.now() - t0;
         } catch (err) {

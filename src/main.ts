@@ -49,12 +49,11 @@ const DIM = "#FFFFFF99";
 /** A text element with nothing to say: every state keeps the same ids, so switching is one request. */
 const BLANK = " ";
 
-/** The sky behind everything: one element per sky, the same object every frame, so it is sent once. */
-const skies: Partial<Record<SkyName, Element>> = {};
+/** The sky behind everything: one element for the current sky, the same object every frame, so it is sent once. */
+let skyEl: Element | null = null;
 function skyElement(t: Theme): Element {
-  let e = skies[t.name];
-  if (e === undefined) skies[t.name] = e = { id: "f_sky", type: "xpmbitmap", data: t.image, x: 0, y: 0, align: "top_left", z_index: 0 };
-  return e;
+  if (skyEl === null || skyEl.data !== t.image) skyEl = { id: "f_sky", type: "xpmbitmap", data: t.image, x: 0, y: 0, align: "top_left", z_index: 0 };
+  return skyEl;
 }
 
 /** A color as "#RRGGBB" with a two-digit hex alpha. */
@@ -138,7 +137,8 @@ class App {
   private frame = 0;
   private backAt = 0;
   private backPic = "";
-  private frontPic = "";
+  /** The front image last made, the source of the back display's picture. */
+  private lastFront = "";
   private picAt = 0;
   private stopped = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -273,7 +273,7 @@ class App {
     const align = right ? "top_right" : "top_left";
     return [
       skyElement(th),
-      { id: "f_sim", type: "xpmbitmap", data: (this.frontPic = this.painter.paint(this.frame, this.x, this.cursorTone())), x: 0, y: 0, align: "top_left", z_index: 1 },
+      { id: "f_sim", type: "xpmbitmap", data: (this.lastFront = this.painter.paint(this.frame, this.x, this.cursorTone())), x: 0, y: 0, align: "top_left", z_index: 1 },
       ...outline(text, x, 1, align, th.outline, alpha),
       { id: "f_text", type: "text", text, font: "small", color: withAlpha(th.text, alpha), x, y: 1, align, z_index: 3 },
       { id: "f_sw", type: "xpmbitmap", data: this.swatchOf(tool.tool), x: right ? LABEL_RIGHT - 5 : 2, y: 3, align: "top_left", z_index: 3, opacity: Math.round((parseInt(alpha, 16) * 100) / 255) },
@@ -320,7 +320,7 @@ class App {
     const centered = hint === BLANK;
     return [
       skyElement(th),
-      { id: "f_sim", type: "xpmbitmap", data: (this.frontPic = this.glassPainter!.paint(this.frame)), x: 3, y: 0, align: "top_left", z_index: 1 },
+      { id: "f_sim", type: "xpmbitmap", data: (this.lastFront = this.glassPainter!.paint(this.frame)), x: 3, y: 0, align: "top_left", z_index: 1 },
       ...outline(BLANK, 2, 1, "top_left", th.outline),
       { id: "f_sw", type: "xpmbitmap", data: this.swatchOf(SAND), x: 2, y: 3, align: "top_left", z_index: 3, opacity: 0 },
       { id: "f_text", type: "text", text: main, font: centered ? "large" : "bold", color, x: 44, y: centered ? 8 : 5, align: "center", z_index: 3 },
@@ -343,7 +343,7 @@ class App {
       title = g.state === "setup" ? `${g.minutes} min` : g.state === "done" ? "Done" : clock(g.left(now));
       caption = g.state === "running" ? `HOURGLASS OF ${g.minutes} MIN` : g.state === "paused" ? "PAUSED" : g.state === "done" ? "TIME IS UP" : "HOURGLASS";
       if (now >= this.picAt) {
-        pic = double(this.frontPic);
+        pic = double(this.lastFront);
         this.picAt = now + 2 * BACK_MS;
       }
     } else {
@@ -351,7 +351,7 @@ class App {
       title = auto ? SCENES[this.director!.scene].name : TOOLS[this.toolIndex].name;
       caption = `${this.world.count()} GRAINS${auto ? " - AUTO" : ""}`;
       if (now >= this.picAt) {
-        pic = double(this.frontPic);
+        pic = double(this.lastFront);
         this.picAt = now + 2 * BACK_MS;
       }
     }

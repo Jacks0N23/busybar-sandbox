@@ -112,37 +112,39 @@ const SPECS: Readonly<Record<SkyName, Spec>> = {
   },
 };
 
+/**
+ * The sky's XPM image. Built one row at a time from character codes in a single reused array: on the bar's small heap,
+ * a picture made of a thousand one-letter strings would cost more than the picture itself.
+ */
 function image(spec: Spec, w: number, h: number): string {
-  const head = ["! XPM2", `${w} ${h} ${spec.stops.length + Object.keys(spec.keys).length} 1`];
-  for (let k = 0; k < spec.stops.length; k++) head.push(`${k} c ${spec.stops[k]}`);
-  for (const key of Object.keys(spec.keys)) head.push(`${key} c ${spec.keys[key]}`);
-  const rows: string[][] = [];
+  const keys = Object.keys(spec.keys);
+  const out = ["! XPM2", `${w} ${h} ${spec.stops.length + keys.length} 1`];
+  for (let k = 0; k < spec.stops.length; k++) out.push(`${k} c ${spec.stops[k]}`);
+  for (const key of keys) out.push(`${key} c ${spec.keys[key]}`);
+  const zero = "0".charCodeAt(0);
+  const line: number[] = new Array(w);
   for (let y = 0; y < h; y++) {
     const pos = (y / (h - 1)) * (spec.stops.length - 1);
     const lo = Math.floor(pos);
     const frac = pos - lo;
-    const row: string[] = [];
     for (let x = 0; x < w; x++) {
       const up = frac * 16 > BAYER[(y & 3) * 4 + (x & 3)] && lo + 1 < spec.stops.length;
-      row.push(String(up ? lo + 1 : lo));
+      line[x] = zero + (up ? lo + 1 : lo);
     }
-    rows.push(row);
+    for (const [x, dy, c] of spec.deco) if (dy === y && x >= 0 && x < w) line[x] = c.charCodeAt(0);
+    out.push(String.fromCharCode.apply(null, line));
   }
-  for (const [x, y, c] of spec.deco) if (x >= 0 && y >= 0 && x < w && y < h) rows[y][x] = c;
-  return [...head, ...rows.map((r) => r.join(""))].join("\n");
+  return out.join("\n");
 }
 
-const themes: Partial<Record<SkyName, Theme>> = {};
+let current: Theme | null = null;
 
-/** The theme of a sky, made once. */
+/** The theme of a sky. Only the current one is kept: a sky changes a few times a day. */
 export function theme(name: SkyName): Theme {
-  let t = themes[name];
-  if (t === undefined) {
-    const spec = SPECS[name];
-    t = { name, image: image(spec, 72, 16), text: spec.text, outline: spec.outline, dim: spec.dim, accent: spec.accent, cursor: spec.cursor, tones: spec.tones };
-    themes[name] = t;
-  }
-  return t;
+  if (current !== null && current.name === name) return current;
+  const spec = SPECS[name];
+  current = { name, image: image(spec, 72, 16), text: spec.text, outline: spec.outline, dim: spec.dim, accent: spec.accent, cursor: spec.cursor, tones: spec.tones };
+  return current;
 }
 
 /** Labels on the right end before this column: the sun or the moon sits right of it. */

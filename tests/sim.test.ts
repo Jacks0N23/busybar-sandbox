@@ -255,7 +255,13 @@ test("the sky and the doubled picture are valid XPM2 of the right size", () => {
     w.pour(30, SAND);
     w.step();
   }
-  check(double(xpm(w, 3)), 144, 32);
+  const once = xpm(w, 3);
+  check(double(once), 144, 32);
+  // The wide rows are each row twice over, every pixel twice.
+  const narrow = once.split("\n").slice(-16);
+  const wide = double(once).split("\n").slice(-32);
+  assert.equal(wide[0], narrow[0].replace(/./g, "$&$&"));
+  assert.equal(wide[1], wide[0]);
 });
 
 test("the sky follows the local time of day", () => {

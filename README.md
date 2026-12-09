@@ -55,7 +55,8 @@ No network requests and no account: the app talks only to the bar it runs on. It
 - `src/sky.ts`: the day, sunset and night skies, dithered gradients with a sun, clouds, stars or a moon, each with the text colors that read on it, and the choice of sky by the bar's local time.
 - `src/attract.ts`: the scenes of attract mode, as moves of the emitter.
 - `src/hourglass.ts`: the hourglass, a small world of its own.
-- `src/bar.ts`: one display request at a time, only the elements that changed.
+- `src/bar.ts`: one display request at a time, only the elements that changed, compared field by field; the front first, the back's picture in a request of its own.
+- Memory: the heap is set to 160 KiB (`heap_size_kib`). Measured on BUSY Bar Emulator, the peak is 93–98 KiB with the doubled back picture and sky changes, steady however long the app runs; 160 KiB keeps a third of it free.
 - `tests/sim.test.ts`: the rules (sand piles, water levels, oil floats, lava and water, fire, seeds, steam), the scenes, the hourglass's timing, and the image format. `tests/preview.ts` renders attract mode to PNG frames on Node.
 
 ## Build, test and install
