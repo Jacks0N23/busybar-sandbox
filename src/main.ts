@@ -22,6 +22,8 @@ const LABEL_MS = 1500;
 /** The back display is redrawn this often; its picture of the world at most every second time. */
 const BACK_MS = 1000;
 const MINUTES_KEY = "minutes";
+/** The sky shown last: the app opens with it, instead of a flash of night before the settings are read. */
+const SKY_KEY = "sky";
 /** The settings are read again this often, so a sky chosen on the web page shows up without a restart. */
 const SETTINGS_MS = 10_000;
 /** The bar's time zone is asked again this often: a change of daylight saving time is picked up within the hour. */
@@ -99,6 +101,11 @@ function clock(ms: number): string {
   return h > 0 ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
 }
 
+function lastSky(): SkyName {
+  const s = localStorage.getItem(SKY_KEY);
+  return s === "day" || s === "sunset" ? s : "night";
+}
+
 function readMinutes(): number {
   const n = Number(localStorage.getItem(MINUTES_KEY));
   return n >= 1 && n <= 90 ? Math.floor(n) : 5;
@@ -123,7 +130,7 @@ class App {
   private skySetting = "auto";
   private zone: number | null = null;
   private zoneAt = 0;
-  private theme: Theme = theme("night");
+  private theme: Theme = theme(lastSky());
   private readonly checker = setInterval(() => void this.check().catch(report), SETTINGS_MS);
 
   private mode: "sandbox" | "hourglass" = "sandbox";
@@ -152,6 +159,7 @@ class App {
 
   start(): void {
     console.log(`${APP}: started`);
+    this.painter.colors(this.theme.tones, this.theme.cursor);
     landscape(this.world, Date.now() % 7);
     this.tick();
     void this.check().catch(report);
@@ -185,6 +193,7 @@ class App {
   private useSky(name: SkyName): void {
     if (name === this.theme.name) return;
     this.theme = theme(name);
+    localStorage.setItem(SKY_KEY, name);
     console.log(`${APP}: ${name} sky`);
     this.painter.colors(this.theme.tones, this.theme.cursor);
     this.glassPainter?.colors(this.theme.tones, this.theme.cursor);

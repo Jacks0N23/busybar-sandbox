@@ -1,7 +1,7 @@
 {
   "name": "sandbox",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Falling sand on your desk: pour sand, water, fire, lava and seeds, or let it paint landscapes and run as an hourglass.",
   "author": "Jacks0N23",
   "type": "module",

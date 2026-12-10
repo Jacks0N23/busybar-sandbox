@@ -2,11 +2,12 @@
 
 A falling-sand world on the BUSY Bar. Pour sand, water, seeds, fire, lava, oil and stone onto the 72 × 16 front screen and watch them behave: sand piles into dunes, water levels out, seeds sprout, fire burns a meadow and dies out, lava meets water and turns to stone and steam. It opens on a landscape of dunes, ponds and young plants and, left alone, keeps painting by itself. Switched to the hourglass, it runs a real-time timer of 1 to 90 minutes.
 
-<img src="screenshots/front-1@8x.png" width="576" alt="The opening landscape: sand dunes, small ponds and young plants">
-<img src="screenshots/front-2@8x.png" width="576" alt="Attract mode sets the meadow on fire">
-<img src="screenshots/front-3@8x.png" width="576" alt="The fire spreads from stem to stem, throwing flames and steam">
-<img src="screenshots/front-4@8x.png" width="576" alt="The hourglass running, with the time left next to it">
-<img src="screenshots/back-1@8x.png" width="480" alt="The back display: the scene's name, a gray picture of the world and the number of grains">
+<img src="screenshots/front-1@8x.png" width="576" alt="The opening landscape at sunset: dunes, ponds and young plants, the sun going down">
+<img src="screenshots/front-2@8x.png" width="576" alt="At night, attract mode sets the meadow on fire">
+<img src="screenshots/front-3@8x.png" width="576" alt="The same meadow by day, under a blue sky with clouds and the sun">
+<img src="screenshots/front-4@8x.png" width="576" alt="A meadow fire by day">
+<img src="screenshots/front-5@8x.png" width="576" alt="The hourglass running at sunset, with the time left next to it">
+<img src="screenshots/back-1@8x.png" width="480" alt="The back display: the scene's name, a gray picture of the world at twice the size and the number of grains">
 <img src="screenshots/back-2@8x.png" width="480" alt="The back display in hourglass mode: the glass and the time left">
 
 ## How to use
